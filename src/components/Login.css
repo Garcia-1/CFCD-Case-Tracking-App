@@ -61,6 +61,8 @@
   .cfcd-portal-tab:hover { color: #235d9b; }
   .cfcd-portal-tab.is-selected { color: #fff; background: #284768; box-shadow: 0 3px 9px rgba(23,60,112,.2); }
   .cfcd-login-field { margin-bottom: 17px; }
+  .cfcd-login-mfa-hint { margin: -2px 0 10px; color: #687a92; font-size: 13px; line-height: 1.45; }
+  .cfcd-phone-recaptcha { display: flex; justify-content: center; min-height: 0; margin: 0; }
   .cfcd-login-input-wrap { position: relative; }
   .cfcd-login-input { width: 100%; height: 48px; padding: 0 14px; border: 1px solid #d4deea; border-radius: 8px; outline: none; background: #fff; color: #1a2d46; font: 16px Inter, "Segoe UI", Arial, sans-serif; transition: border-color .18s ease, box-shadow .18s ease; }
   .cfcd-login-input::placeholder { color: #9aa7b8; }

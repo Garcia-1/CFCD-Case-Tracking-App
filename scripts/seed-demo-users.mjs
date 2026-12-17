@@ -14,7 +14,7 @@ const demoUsers = [
   { name: 'CFCD Analyst', description: 'Case examination and analysis', portal: 'cfcd', role: 'Analyst', email: 'analyst@cfcd.demo', password: 'AnalystDemo123!', twoFactor: true },
   { name: 'CFCD Supervisor', description: 'Workload and case oversight', portal: 'cfcd', role: 'Supervisor', email: 'supervisor@cfcd.demo', password: 'SupervisorDemo123!', twoFactor: true },
   { name: 'Court User', description: 'Authorised case-status monitoring', portal: 'court', role: 'Court', email: 'court@cfcd.demo', password: 'CourtDemo123!', twoFactor: true },
-  { name: 'Administrator', description: 'System and account management', portal: 'admin', role: 'Administrator', email: 'admin@cfcd.demo', password: 'AdminDemo123!', twoFactor: true },
+  { name: 'Administrator', description: 'System and account management', portal: 'admin', role: 'Administrator', email: 'morris.kadian@yahoo.com', password: 'AdminDemo123!', twoFactor: true },
 ];
 
 const roles = [
@@ -71,7 +71,9 @@ async function getGoogleAccessToken(serviceAccount) {
     scope: 'https://www.googleapis.com/auth/cloud-platform',
     aud: 'https://oauth2.googleapis.com/token',
     iat: now,
-    exp: now + 3600,
+    // Google service-account assertions must expire within one hour. Keep a
+    // five-minute margin so clock/rounding differences do not hit the boundary.
+    exp: now + 3300,
   }));
   const unsigned = `${header}.${payload}`;
   const signature = crypto.sign('RSA-SHA256', Buffer.from(unsigned), serviceAccount.private_key).toString('base64url');

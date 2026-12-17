@@ -6,11 +6,19 @@ import { restoreSession, signOutUser, touchSessionActivity } from './services/au
 
 export default function App() {
   const [session, setSession] = useState(undefined);
+  const [authError, setAuthError] = useState('');
   const lastActivityRef = useRef(Date.now());
 
   useEffect(() => {
     let active = true;
-    restoreSession().then((restored) => {
+    Promise.resolve().then(async () => {
+      try {
+        return await restoreSession();
+      } catch (error) {
+        setAuthError(error instanceof Error ? error.message : 'Could not restore your session. Please sign in again.');
+        return null;
+      }
+    }).then((restored) => {
       if (!active) return;
       if (restored?.lastActivityAt) lastActivityRef.current = Number(restored.lastActivityAt);
       setSession(restored);
@@ -67,7 +75,7 @@ export default function App() {
   }
 
   if (!session) {
-    return <Login onLogin={handleLogin} />;
+    return <Login onLogin={handleLogin} initialError={authError} />;
   }
 
   if (session.portal === 'admin') {

@@ -27,7 +27,7 @@ The Admin overview metrics and analyst workload are calculated from the `cases` 
 
 Do not commit a Firebase service-account JSON file to GitHub.
 
-## 2. Enable email/password authentication
+## 2. Enable password and email-link authentication
 
 In Firebase Console:
 
@@ -35,8 +35,15 @@ In Firebase Console:
 2. Click **Get started** if prompted.
 3. Open **Sign-in method**.
 4. Enable **Email/Password**.
+5. In the same provider settings, enable **Email link (passwordless sign-in)** and save. Email/Password is used to check the password first; Email link sends the second-step verification link.
 
-## 3. Create Cloud Firestore
+## 3. Enable email verification at sign-in
+
+After password validation, the app sends a Firebase Authentication email sign-in link. The user must open that link in the same browser to complete authentication and reach the portal. Add `localhost` under **Authentication > Settings > Authorized domains** for local testing, and add the production host before deployment. Firebase's `requireTwoFactor` Firestore preference does not configure this behavior; the app currently sends the email verification step for every account.
+
+Firebase's built-in email link is a secure one-time link, not a numeric code. A six-digit email code needs a trusted server endpoint and email provider to generate, expire, rate-limit, send, and verify codes. Do not generate or verify those codes in browser code.
+
+## 4. Create Cloud Firestore
 
 1. Go to **Build > Firestore Database**.
 2. Click **Create database**.
@@ -45,7 +52,7 @@ In Firebase Console:
 
 The app uses the default Firestore database.
 
-## 4. Configure the web app
+## 5. Configure the web app
 
 From the repository root:
 
@@ -69,7 +76,7 @@ The project ZIP supplied for this setup already contains the real values in `.en
 
 Firebase's Web API key identifies the Firebase project; it is not a service-account private key. The `.env` file is excluded by `.gitignore`.
 
-## 5. Deploy Firestore security rules
+## 6. Deploy Firestore security rules
 
 Install the Firebase CLI if needed:
 
@@ -93,7 +100,7 @@ The included rules intentionally separate portal access:
 - Audit records can be created/read by Admin but are not editable or deletable through the client rules.
 - `maintenanceMode` blocks non-admin operational Firestore access; `sessionTimeout` is enforced by the app idle-session manager.
 
-## 6. Seed Authentication + dashboard data
+## 7. Seed Authentication + dashboard data
 
 The repository contains `scripts/seed-demo-users.mjs`. It seeds the four demo Firebase Authentication accounts and the dashboard Firestore collections.
 
@@ -131,11 +138,11 @@ It also seeds these prototype login accounts:
 | CFCD | CFCD Analyst | `analyst@cfcd.demo` | `AnalystDemo123!` |
 | CFCD | CFCD Supervisor | `supervisor@cfcd.demo` | `SupervisorDemo123!` |
 | Court | Court User | `court@cfcd.demo` | `CourtDemo123!` |
-| Admin | Administrator | `admin@cfcd.demo` | `AdminDemo123!` |
+| Admin | Administrator | `morris.kadian@yahoo.com` | `AdminDemo123!` |
 
 These credentials and all seeded case information are fictional prototype data only.
 
-## 7. Run and test
+## 8. Run and test
 
 ```bash
 npm install
@@ -150,6 +157,7 @@ npm run dev
 - change a user's Firestore `status` to `Suspended` and verify sign-in is blocked
 - refresh after sign-in and verify the session restores
 - sign out
+- correct password sends an email sign-in link; open it in the same browser and verify the portal opens only after completion
 
 ### CFCD dashboard tests
 
@@ -197,7 +205,7 @@ Before operational use with sensitive data:
 
 1. Replace demo accounts and seeded case records.
 2. Add an Admin SDK provisioning function for creating/deleting Authentication users.
-3. Add real MFA enforcement; the current `twoFactor` value is profile metadata only.
+3. If numeric email codes are required, add a trusted server endpoint and transactional email provider for code generation, delivery, expiry, rate limiting, and verification.
 4. The browser now uses atomic Firestore commits for related case/status/request writes; consider moving those workflows to trusted Cloud Functions for server-side validation/auditing before operational deployment.
 5. Add server-generated audit events for sensitive actions instead of relying only on client-originated audit writes.
 6. Review data-retention, access-control, logging and hosting requirements with JCF/MOJ stakeholders.

@@ -3,7 +3,14 @@ import cfcdLogo from '../assets/CFCD-logo.jpg';
 import courtBackground from '../assets/court-portal-background.webp';
 import cfcdBackground from '../assets/CFCD-portal-background.jpg';
 import { firebaseConfigured, firebaseConfigMessage } from '../firebase';
-import { signInWithPortal } from '../services/authService';
+import {
+  beginPhoneMfaChallenge,
+  cancelPhoneMfaFlow,
+  finishPhoneEnrollment,
+  finishPhoneMfaSignIn,
+  finishTotpMfaSignIn,
+  signInWithPortal,
+} from '../services/authService';
 import './Login.css';
 
 /**
@@ -37,7 +44,7 @@ export const DEMO_ACCOUNTS = [
     name: 'Administrator',
     description: 'System and account management',
     portal: 'admin',
-    username: 'admin@cfcd.demo',
+    username: 'morris.kadian@yahoo.com',
     password: 'AdminDemo123!',
   },
 ];
@@ -49,7 +56,7 @@ const PORTALS = [
 
 const SHOW_DEMO_ACCOUNTS = import.meta.env.VITE_ENABLE_DEMO_ACCOUNTS !== 'false';
 
-export default function Login({ onLogin }) {
+export default function Login({ onLogin, initialError = '' }) {
   const [role, setRole] = useState('court');
   const [id, setId] = useState('');
   const [password, setPassword] = useState('');
@@ -57,6 +64,15 @@ export default function Login({ onLogin }) {
   const [feedback, setFeedback] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [showActivation, setShowActivation] = useState(false);
+  const [phoneStep, setPhoneStep] = useState('');
+  const [smsCode, setSmsCode] = useState('');
+  const [phoneHint, setPhoneHint] = useState('');
+  const [totpRequired, setTotpRequired] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
+
+  React.useEffect(() => {
+    if (initialError) setFeedback({ type: 'error', message: initialError });
+  }, [initialError]);
 
   const getIdPlaceholder = () => {
     if (role === 'cfcd') return 'CFCD email address';
@@ -82,16 +98,46 @@ export default function Login({ onLogin }) {
     setSubmitting(true);
 
     try {
-      const account = await signInWithPortal({
-        email: id.trim(),
-        password,
-        portal: role,
-      });
-      setFeedback({
-        type: 'success',
-        message: `Sign-in successful: ${account.name}.`,
-      });
-      if (typeof onLogin === 'function') onLogin(account);
+      if (phoneStep === 'enroll-code') {
+        const session = await finishPhoneEnrollment(smsCode);
+        onLogin(session);
+        return;
+      }
+      if (phoneStep === 'challenge-code') {
+        const session = await finishPhoneMfaSignIn(smsCode);
+        onLogin(session);
+        return;
+      }
+      if (totpRequired) {
+        const session = await finishTotpMfaSignIn(totpCode);
+        onLogin(session);
+        return;
+      }
+
+      const result = await signInWithPortal({ email: id.trim(), password, portal: role });
+      if (result?.requiresEmailVerification) {
+        setFeedback({ type: 'success', message: `Email verification is required before SMS setup. Firebase accepted a verification email request for ${result.email}. Open that email, then return here and sign in again. The CAPTCHA is expected when Firebase sends the SMS code.` });
+        return;
+      }
+      if (result?.requiresPhoneEnrollment) {
+        setPhoneHint(result.phoneHint);
+        setPhoneStep('enroll-code');
+        setFeedback({ type: 'success', message: `Enter the code for ${result.phoneHint || 'the phone saved on your staff profile'}. For a Firebase test number, use the code configured in Firebase; no text is sent.` });
+        return;
+      }
+      if (result?.requiresPhoneChallenge) {
+        setPhoneHint(result.phoneHint);
+        await beginPhoneMfaChallenge();
+        setPhoneStep('challenge-code');
+        setFeedback({ type: 'success', message: `Enter the verification code for ${result.phoneHint || 'your enrolled phone'}. For a Firebase test number, use its configured code; no text is sent.` });
+        return;
+      }
+      if (result?.requiresTotpChallenge) {
+        setTotpRequired(true);
+        setFeedback({ type: 'success', message: 'Enter the current six-digit code from your authenticator app.' });
+        return;
+      }
+      onLogin(result);
     } catch (error) {
       setFeedback({
         type: 'error',
@@ -134,7 +180,7 @@ export default function Login({ onLogin }) {
             <header className="cfcd-login-heading">
               <div className="cfcd-login-secure"><span className="cfcd-login-secure-dot" /> CFCD secure access</div>
               <h1>Sign in</h1>
-              <p>Choose your portal and enter your Firebase account credentials.</p>
+              <p>{phoneStep || totpRequired ? 'Complete the second-factor check to continue.' : 'Choose your portal and enter your Firebase account credentials.'}</p>
             </header>
 
             {!firebaseConfigured && (
@@ -160,6 +206,9 @@ export default function Login({ onLogin }) {
                 ))}
               </div>
 
+              <div id="cfcd-phone-recaptcha" className="cfcd-phone-recaptcha" />
+
+              {!phoneStep && !totpRequired && <>
               <div className="cfcd-login-field">
                 <label className="cfcd-login-field-label" htmlFor="cfcd-login-id">Email address</label>
                 <input
@@ -202,10 +251,18 @@ export default function Login({ onLogin }) {
                   </button>
                 </div>
               </div>
+              </>}
+              {(phoneStep === 'enroll-code' || phoneStep === 'challenge-code') && <div className="cfcd-login-field">
+                <label className="cfcd-login-field-label" htmlFor="cfcd-sms-code">Verification code</label>
+                {phoneHint && <p className="cfcd-login-mfa-hint">Phone: {phoneHint}. Test numbers use the fixed code configured in Firebase; they do not receive a text.</p>}
+                <input className="cfcd-login-input" id="cfcd-sms-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={smsCode} onChange={event => { setSmsCode(event.target.value.replace(/\D/g, '').slice(0, 6)); setFeedback(null); }} required />
+              </div>}
+              {totpRequired && <div className="cfcd-login-field"><label className="cfcd-login-field-label" htmlFor="cfcd-totp-code">Authenticator code</label><p className="cfcd-login-mfa-hint">Enter the current six-digit code from your authenticator app.</p><input className="cfcd-login-input" id="cfcd-totp-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={totpCode} onChange={event => setTotpCode(event.target.value.replace(/\D/g, '').slice(0, 6))} required /></div>}
 
-              <button className="cfcd-signin-button" type="submit" disabled={submitting || !firebaseConfigured}>
-                {submitting ? 'Signing in…' : 'Sign in'} {!submitting && <span aria-hidden="true">→</span>}
+              <button className="cfcd-signin-button" type="submit" disabled={submitting || !firebaseConfigured || ((phoneStep === 'enroll-code' || phoneStep === 'challenge-code') && smsCode.length !== 6) || (totpRequired && totpCode.length !== 6)}>
+                {submitting ? (phoneStep ? 'Verifying…' : 'Signing in…') : phoneStep === 'enroll-code' || phoneStep === 'challenge-code' || totpRequired ? 'Verify and continue' : 'Sign in'} {!submitting && <span aria-hidden="true">→</span>}
               </button>
+              {(phoneStep || totpRequired) && <button className="cfcd-activate-link" type="button" onClick={async () => { await cancelPhoneMfaFlow(); setPhoneStep(''); setSmsCode(''); setTotpRequired(false); setTotpCode(''); setFeedback(null); }} disabled={submitting}>Start over</button>}
 
               {feedback && (
                 <div className={`cfcd-login-feedback ${feedback.type}`} role="status" aria-live="polite">
@@ -248,7 +305,7 @@ export default function Login({ onLogin }) {
           </div>
         </section>
       </main>
-      {showActivation&&<div className="cfcd-activation-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setShowActivation(false)}}><section className="cfcd-activation-dialog" role="dialog" aria-modal="true" aria-labelledby="activation-title"><button className="cfcd-activation-close" type="button" aria-label="Close" onClick={()=>setShowActivation(false)}>×</button><h2 id="activation-title">Account activation</h2><p>Activation is handled by the system administrator. Contact your supervisor or administrator for an invitation and account approval.</p><p className="cfcd-activation-notice">This prototype does not validate invitation codes or activate accounts. Email invitations, administrator approval, and MFA require backend services.</p><button className="cfcd-signin-button" type="button" onClick={()=>setShowActivation(false)}>Return to sign in</button></section></div>}
+      {showActivation&&<div className="cfcd-activation-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setShowActivation(false)}}><section className="cfcd-activation-dialog" role="dialog" aria-modal="true" aria-labelledby="activation-title"><button className="cfcd-activation-close" type="button" aria-label="Close" onClick={()=>setShowActivation(false)}>×</button><h2 id="activation-title">Account activation</h2><p>Activation is handled by the system administrator. Contact your supervisor or administrator for an invitation and account approval.</p><p className="cfcd-activation-notice">When two-factor authentication is required, sign in with your password and follow the prompts to enroll a mobile phone. Keep access to that number so you can receive sign-in codes.</p><button className="cfcd-signin-button" type="button" onClick={()=>setShowActivation(false)}>Return to sign in</button></section></div>}
     </>
   );
 }

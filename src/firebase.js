@@ -16,3 +16,16 @@ export const firebaseConfigured = Boolean(
 export const firebaseConfigMessage = firebaseConfigured
   ? ''
   : 'Firebase is not configured yet. Add the Firebase web configuration values to a .env file.';
+import { initializeApp } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
+
+
+const app = firebaseConfigured ? initializeApp(firebaseConfig) : null;
+export const firebaseAuth = app ? getAuth(app) : null;
+
+// Keep local MFA testing independent of the live reCAPTCHA network flow.
+// Firebase still requires a configured test phone number and fixed code.
+// Production builds keep app verification enabled.
+if (firebaseAuth && import.meta.env.DEV) {
+  firebaseAuth.settings.appVerificationDisabledForTesting = true;
+}

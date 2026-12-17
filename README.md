@@ -9,6 +9,7 @@ The project now uses **Firebase Authentication + Cloud Firestore** for the login
 Backend-enabled now:
 
 - Email/password sign-in through Firebase Authentication
+- Email verification during sign-in using Firebase Authentication email links
 - Firestore user profiles and portal/role/status authorization
 - Persistent authenticated sessions using Firebase refresh tokens
 - CFCD case registry reads/writes
@@ -51,7 +52,7 @@ npm run build
 ## Still to complete for a production backend
 
 - Firebase Admin SDK/Cloud Function for Admin-created/deleted Authentication users
-- Enforced MFA (the current 2FA field is profile metadata)
+- Numeric email codes need a trusted backend and email provider; the built-in flow uses Firebase's one-time email link
 - Server-side/transactional workflow operations where multiple documents must update atomically
 - Server-generated tamper-resistant audit logging
 - Formal rule/emulator tests and production security review
